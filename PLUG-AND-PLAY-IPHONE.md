@@ -6,8 +6,9 @@ somewhere) and later plug it back in. Setup itself is in [IPHONE.md](IPHONE.md).
 ## The short version
 
 - **Before unplugging:** nothing is required.
-- **After plugging back in:** unlock the phone, then start WebDriverAgent (WDA) again:
-  `./scripts/ios/start-wda.sh`. With autostart installed, it restarts by itself.
+- **After plugging back in:** unlock the phone. If `./scripts/ios/start-wda.sh` is still running
+  (in a terminal, or through autostart), WebDriverAgent (WDA) comes back by itself within about half
+  a minute; otherwise start it.
 - **Away 6 days or more:** re-sign first (`./scripts/ios/resign-wda.sh`), because a free Apple ID's
   signature lasts 7 days.
 
@@ -19,7 +20,7 @@ WDA.
 
 | Stays set | Stops |
 | --- | --- |
-| The Mac pairing ("Trust This Computer") | WDA. It runs as an Xcode test over USB, so unplugging ends it |
+| The Mac pairing ("Trust This Computer") | WDA. It runs as an Xcode test over USB, so unplugging ends it. `start-wda.sh` keeps retrying and restarts it when the phone is back |
 | Developer Mode, Enable UI Automation | A location shared with key 7: the phone goes back to its own GPS until WDA is back |
 | Your trusted developer profile | |
 | The WDA app on the phone (until its signature expires) | |
@@ -28,8 +29,9 @@ WDA.
 ## Before unplugging
 
 Nothing is required. Optionally:
-- **If you started WDA by hand** (`start-wda.sh` in a terminal), it exits on its own when the phone
-  is unplugged. Pressing Ctrl+C first just keeps its log quieter.
+- **If you started WDA by hand** (`start-wda.sh` in a terminal), you can leave it running: it
+  retries every few seconds while the phone is away and reconnects when it's back. Or press Ctrl+C
+  to stop it, and start it again later.
 - **If you'll be away 6 days or more,** check when the signature expires (see below) and re-sign now
   while the phone is still plugged in. Re-signing starts a fresh 7 days.
 
@@ -42,9 +44,10 @@ Nothing is required. Optionally:
 3. Check **Auto-Lock is still Never** (Settings → Display & Brightness), in case you changed it
    while using the phone.
 4. **Start WDA:**
-   - **Started by hand:** run `./scripts/ios/start-wda.sh` and wait for `ServerURLHere`.
-   - **Autostart installed:** nothing to do. The `iphone-wda` service retries every 10 seconds, so
-     it's back within about half a minute of the phone being plugged in and unlocked.
+   - **`start-wda.sh` still running** (in a terminal, or the autostart `iphone-wda` service):
+     nothing to do. It retries every 10 seconds, so it's back within about half a minute of the
+     phone being plugged in and unlocked (it prints `WebDriverAgent is ready`).
+   - **Not running:** run `./scripts/ios/start-wda.sh` and wait for `WebDriverAgent is ready`.
 5. **Check it's working:** `curl -s 127.0.0.1:8100/status` shows `"ready" : true`. Then reload
    `https://iphone.elliscode.com` on the flip phone; the screen updates within a few seconds.
    There's no need to restart the iPhone server.

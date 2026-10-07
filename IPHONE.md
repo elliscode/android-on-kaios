@@ -65,10 +65,14 @@ The text box works as on Android: it opens when the iPhone's keyboard is up, and
 By hand, in three terminals:
 
 ```sh
-./scripts/ios/start-wda.sh            # WDA on the phone + USB forward; wait for "ServerURLHere"
+./scripts/ios/start-wda.sh            # WDA on the phone + USB forward; wait for "WebDriverAgent is ready"
 cd server && npm run start:iphone     # the iPhone server on 127.0.0.1:8081
 caddy run --config Caddyfile          # if Caddy isn't already running
 ```
+
+`start-wda.sh` watches WDA: it checks every 30 seconds, and if WDA stops answering twice in a row
+(it once stopped listening overnight while the app kept running), or the phone is unplugged, it
+restarts it. Its own lines in the output start with `[start-wda]`.
 
 Or automatically: once `ios/config.env` exists, `./scripts/install-autostart.sh` also installs:
 - `iphone-wda` (WDA, restarted if it exits)

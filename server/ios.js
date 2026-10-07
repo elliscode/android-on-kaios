@@ -111,16 +111,15 @@ async function tap(x, y) {
   await command('POST', '/wda/tap', { x: p.x, y: p.y });
 }
 
-// Vertical: a steady drag that stops at the end (the hold stops any fling), like adb's slow swipe,
-// so a scroll moves by the swipe distance. Sideways: no hold, so pages (home screen, carousels)
-// snap over even when the swipe is shortened at the screen edge.
-async function swipe(x1, y1, x2, y2, ms) {
+// A steady drag that stops at the end (the hold stops any fling), like adb's slow swipe, so a
+// scroll moves by the swipe distance. With fling (sideways swipes, and swipes shortened at the
+// screen edge) there's no hold, so it carries on: pages snap over, app cards close.
+async function swipe(x1, y1, x2, y2, ms, fling) {
   await ensureSession();
   const from = toPoint(x1, y1);
   const to = toPoint(x2, y2);
   const velocity = Math.hypot(to.x - from.x, to.y - from.y) / (ms / 1000);
-  const sideways = Math.abs(to.x - from.x) > Math.abs(to.y - from.y);
-  await drag(from, to, velocity, sideways ? 0 : 0.3);
+  await drag(from, to, velocity, fling ? 0 : 0.3);
 }
 
 async function inputText(text) {

@@ -22,6 +22,8 @@ KaiOS browser --HTTPS--> Caddy (:443, android.elliscode.com) --> Node server (12
 
 The same page can also control a **real iPhone** at `iphone.elliscode.com`: see [IPHONE.md](IPHONE.md).
 
+After restarting the Mac: see [ON-STARTUP.md](ON-STARTUP.md).
+
 Moving to another Mac (image, data and all): see [MOVING-TO-ANOTHER-MAC.md](MOVING-TO-ANOTHER-MAC.md).
 
 Planned (not started): moving to the official Android Emulator for a virtual camera. See [EMULATOR-MIGRATION.md](EMULATOR-MIGRATION.md).

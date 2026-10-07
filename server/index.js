@@ -197,7 +197,9 @@ app.post('/tap', async (req, res) => {
 // Scrolls (2 / 0) and swipes sideways (* / #) with a slow swipe (no fling) that starts at x, y:
 // where the phone's cursor is, so with two scrollable panes the one under the cursor moves. The
 // content moves by about the swipe distance, so each press is predictable. Near an edge the swipe
-// is shortened to stay on the screen. dir is where the content goes: 'down' swipes up.
+// is shortened to stay on the screen and sent as a quick flick instead, so it still carries through
+// (e.g. swiping an app card up to close it from high on the card). dir is where the content goes:
+// 'down' swipes up.
 const SCROLL_FRACTION = 0.3; // of full screen height per press (~60% of one visible half)
 const SWIPE_FRACTION = 0.6; // of screen width per sideways press (enough to change home pages)
 const SCROLL_MS = 500;
@@ -214,10 +216,14 @@ app.post('/scroll', async (req, res) => {
   // Without a start point (older pages), start from the middle as before.
   const x1 = clamp(Number.isFinite(Number(b.x)) ? Number(b.x) : w / 2, w);
   const y1 = clamp(Number.isFinite(Number(b.y)) ? Number(b.y) : h / 2, h);
-  const x2 = clamp(x1 + finger[0] * w * SWIPE_FRACTION, w);
-  const y2 = clamp(y1 + finger[1] * h * SCROLL_FRACTION, h);
+  const dx = finger[0] * w * SWIPE_FRACTION;
+  const dy = finger[1] * h * SCROLL_FRACTION;
+  const x2 = clamp(x1 + dx, w);
+  const y2 = clamp(y1 + dy, h);
+  const shortened = Math.hypot(x2 - x1, y2 - y1) < 0.9 * Math.hypot(dx, dy);
+  const fling = !!finger[0] || shortened; // sideways swipes always flick (page changes)
   try {
-    await device.swipe(x1, y1, x2, y2, finger[0] ? SWIPE_MS : SCROLL_MS);
+    await device.swipe(x1, y1, x2, y2, fling ? SWIPE_MS : SCROLL_MS, fling);
     recaptureSoon();
     res.status(204).end();
   } catch (err) {
