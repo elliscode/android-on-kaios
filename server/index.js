@@ -181,6 +181,7 @@ app.post('/tap', async (req, res) => {
     await capture();
     before = frame && frame.hash;
     await device.tap(tx, ty);
+    switcherOpen = false;
     res.status(204).end();
   } catch (err) {
     return res.status(502).json({ error: err.message });
@@ -205,14 +206,40 @@ app.post('/tap', async (req, res) => {
 // is shortened to stay on the screen and sent as a quick flick instead, so it still carries through
 // (e.g. swiping an app card up to close it from high on the card). dir is where the content goes:
 // 'down' swipes up. With super (the same key pressed twice quickly) it's a long, quick flick
-// instead, nearly the whole screen, e.g. to throw an app card off the top of the app switcher.
+// instead, nearly the whole screen. Super 'down' is for closing apps in the app switcher: Android's
+// launcher springs a card back after a quick flick or a short drag, so that one is a slow drag
+// from the bottom of the card to the top of the screen, whatever the cursor's height.
 const SCROLL_FRACTION = 0.3; // of full screen height per press (~60% of one visible half)
 const SWIPE_FRACTION = 0.6; // of screen width per sideways press (enough to change home pages)
 const SCROLL_MS = 500;
 const SWIPE_MS = 300; // sideways: quicker, so a page change (home screen, carousel) snaps over
 const SUPER_FRACTION = 0.9; // of the screen size in the swipe's direction
 const SUPER_MS = 200;
+const CLOSE_START = 0.725; // of the screen height: just inside the bottom of an app card
+const CLOSE_MS = 1000; // 700 is already too quick
 const FINGER = { up: [0, 1], down: [0, -1], left: [1, 0], right: [-1, 0] }; // finger direction
+
+// Swipes run one at a time: a super swipe arrives while the first press's swipe is still running,
+// and overlapping touches cancel each other.
+let swipeQueue = Promise.resolve();
+function queueSwipe(...args) {
+  const run = swipeQueue.then(() => device.swipe(...args));
+  swipeQueue = run.catch(() => {});
+  return run;
+}
+
+// In the app switcher, a first 'down' press can close a card by itself (iPhone), and the super swipe
+// would then close the next app too. So there it's held until a second press can no longer come
+// (app.js allows 400 ms between them, plus network delay), and dropped if one does.
+const HOLD_MS = 600;
+let switcherOpen = false; // opened with key 6; a tap or Home leaves it
+let dropHeld = () => {};
+function heldPressDropped() {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), HOLD_MS);
+    dropHeld = () => { clearTimeout(timer); resolve(true); };
+  });
+}
 
 app.post('/scroll', async (req, res) => {
   const b = req.body || {};
@@ -223,17 +250,20 @@ app.post('/scroll', async (req, res) => {
   const clamp = (v, max) => Math.min(Math.max(Math.round(v), 1), max - 2);
   // Without a start point (older pages), start from the middle as before.
   const x1 = clamp(Number.isFinite(Number(b.x)) ? Number(b.x) : w / 2, w);
-  const y1 = clamp(Number.isFinite(Number(b.y)) ? Number(b.y) : h / 2, h);
   const big = !!b.super;
+  const close = big && b.dir === 'down';
+  const y1 = clamp(close ? h * CLOSE_START : Number.isFinite(Number(b.y)) ? Number(b.y) : h / 2, h);
   const dx = finger[0] * w * (big ? SUPER_FRACTION : SWIPE_FRACTION);
   const dy = finger[1] * h * (big ? SUPER_FRACTION : SCROLL_FRACTION);
   const x2 = clamp(x1 + dx, w);
   const y2 = clamp(y1 + dy, h);
   const shortened = Math.hypot(x2 - x1, y2 - y1) < 0.9 * Math.hypot(dx, dy);
   const fling = big || !!finger[0] || shortened; // sideways swipes always flick (page changes)
-  const ms = big ? SUPER_MS : fling ? SWIPE_MS : SCROLL_MS;
+  const ms = close ? CLOSE_MS : big ? SUPER_MS : fling ? SWIPE_MS : SCROLL_MS;
+  if (close) dropHeld();
+  else if (switcherOpen && b.dir === 'down' && await heldPressDropped()) return res.status(204).end();
   try {
-    await device.swipe(x1, y1, x2, y2, ms, fling);
+    await queueSwipe(x1, y1, x2, y2, ms, fling);
     recaptureSoon();
     res.status(204).end();
   } catch (err) {
@@ -324,6 +354,7 @@ app.post('/key', async (req, res) => {
   if (!['home', 'switcher'].includes(name)) return res.status(400).json({ error: 'unknown key' });
   try {
     await device.key(name);
+    switcherOpen = name === 'switcher';
     recaptureSoon();
     res.status(204).end();
   } catch (err) {

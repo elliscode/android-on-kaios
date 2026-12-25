@@ -264,7 +264,8 @@
 
   // Keys (ignored while typing in the text box):
   //   2 / 0 = scroll up / down, * / # = swipe left / right (all starting at the cursor);
-  //     the same one twice quickly sends a super swipe (a long flick, e.g. to close apps),
+  //     the same one twice quickly sends a super swipe (a long flick; 0 twice closes the app under
+  //     the cursor in the app switcher),
   //   8 = pan top -> middle -> bottom -> middle -> top,
   //   7 = share the phone's location with Android, 9 = take a photo into Android's gallery,
   //   4 = open/close the notification shade (1 is left alone: it's the KaiOS browser's zoom),
