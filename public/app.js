@@ -13,10 +13,12 @@
   var screen = document.getElementById('screen');
   var kb = document.getElementById('kb');
   var msg = document.getElementById('msg');
+  var ageBar = document.getElementById('age');
   var photo = document.getElementById('photo');
   var msgTimer = null;
 
   var lastHash = '';
+  var frameAt = Date.now(); // phone-clock time the server took the shown screenshot
   var lastUrl = null;
   var androidKeyboard = false; // Android reports an input field has its keyboard up
   var dismissed = false;       // user closed our text box; stays closed until the next tap
@@ -53,6 +55,9 @@
     xhr.timeout = 10000;
     xhr.onload = function () {
       setKeyboard(xhr.getResponseHeader('X-Keyboard') === '1');
+      // 200 (new frame) and 204 (unchanged) both say how old the server's latest screenshot is.
+      var age = parseInt(xhr.getResponseHeader('X-Frame-Age'), 10);
+      if (age >= 0) frameAt = Date.now() - age;
       if (xhr.status === 200) {
         lastHash = xhr.getResponseHeader('X-Hash') || '';
         var url = URL.createObjectURL(xhr.response);
@@ -67,6 +72,17 @@
     };
     xhr.send();
   }
+
+  // Lag indicator: a 1px red bar along the top, empty while the screenshot is under 3s old, filling
+  // left to right as it ages from 3s to 33s. Doesn't include the reply's time on the network.
+  var AGE_FRESH_MS = 3000; // a healthy link reaches ~2-2.5s just before each poll
+  var AGE_FULL_MS = 33000;
+  function updateAgeBar() {
+    var f = (Date.now() - frameAt - AGE_FRESH_MS) / (AGE_FULL_MS - AGE_FRESH_MS);
+    f = Math.min(Math.max(f, 0), 1);
+    ageBar.style.width = Math.round(f * VIEW_WIDTH) + 'px';
+  }
+  setInterval(updateAgeBar, 250);
 
   function setKeyboard(shown) {
     if (shown && !androidKeyboard) dismissed = false;
@@ -247,7 +263,8 @@
   }
 
   // Keys (ignored while typing in the text box):
-  //   2 / 0 = scroll up / down, * / # = swipe left / right (all starting at the cursor),
+  //   2 / 0 = scroll up / down, * / # = swipe left / right (all starting at the cursor);
+  //     the same one twice quickly sends a super swipe (a long flick, e.g. to close apps),
   //   8 = pan top -> middle -> bottom -> middle -> top,
   //   7 = share the phone's location with Android, 9 = take a photo into Android's gallery,
   //   4 = open/close the notification shade (1 is left alone: it's the KaiOS browser's zoom),
@@ -255,6 +272,8 @@
   // Scroll directions say where the content goes: 'down' swipes up, 'right' swipes to the left.
   var SCROLL_KEYS = { '2': 'up', '0': 'down', '*': 'left', '#': 'right' };
   var NAV_KEYS = { 'Call': 'home', '6': 'switcher' };
+  var DOUBLE_PRESS_MS = 400;
+  var lastScroll = { key: null, at: 0 };
 
   document.addEventListener('keydown', function (e) {
     if (textBoxOpen()) return;
@@ -287,8 +306,13 @@
     if (!dir) return;
     e.preventDefault();
     if (!screen.naturalWidth) return; // no frame yet
+    var now = Date.now();
+    // A held key's repeats stay normal scrolls and don't count as a double press.
+    var big = !e.repeat && lastScroll.key === e.key && now - lastScroll.at < DOUBLE_PRESS_MS;
+    // After a super swipe start over, so a third press is a normal one again.
+    lastScroll = big || e.repeat ? { key: null, at: 0 } : { key: e.key, at: now };
     var start = framePoint(cursor.x, cursor.y);
-    post('/scroll', { dir: dir, x: start.x, y: start.y });
+    post('/scroll', { dir: dir, x: start.x, y: start.y, super: big });
   });
 
   // Keep the pan valid if the frame size changes (e.g. Android resolution changed).

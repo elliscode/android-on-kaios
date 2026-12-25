@@ -14,6 +14,12 @@ iphone.elliscode.com {
 	reverse_proxy 127.0.0.1:8081
 }
 
+# Apple TV remote: the separate repo ../kaios-apple-tv-remote (Python server on :8082, its own
+# launchd agent and login). Needs its own A record, appletv.elliscode.com, pointing at the same home IP.
+appletv.elliscode.com {
+	reverse_proxy 127.0.0.1:8082
+}
+
 # Optional: direct LAN access while DNS/port forwarding isn't set up, or if the router can't loop
 # the public address back to the LAN. Replace the IP with this Mac's LAN IP. Uses Caddy's own
 # certificate, so the phone shows a warning once. Logins here get their own cookie (it's a

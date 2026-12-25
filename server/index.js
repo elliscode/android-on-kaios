@@ -23,6 +23,7 @@ const DEFAULT_LOCATION = { lat: 38.8977, lng: -77.0365, accuracy: 10 }; // the W
 
 // Latest encoded frame and keyboard state, shared by all clients.
 let frame = null; // { hash, jpeg, width, height }
+let frameAt = 0; // when the latest successful screenshot was started (an unchanged one counts too)
 let keyboard = false;
 let lastPollAt = 0;
 let inFlight = null; // the running capture, so concurrent callers share it
@@ -35,6 +36,7 @@ function capture() {
 
 async function doCapture() {
   try {
+    const startedAt = Date.now();
     const shot = await device.screencapRaw();
     const hash = crypto.createHash('sha1').update(shot.pixels).digest('hex');
     if (!frame || frame.hash !== hash) {
@@ -44,6 +46,7 @@ async function doCapture() {
         .toBuffer();
       frame = { hash, jpeg, width: shot.width, height: shot.height };
     }
+    frameAt = startedAt;
     keyboard = await device.keyboardShown();
   } catch (err) {
     console.error('capture failed:', err.message.trim());
@@ -155,6 +158,8 @@ app.get('/frame', async (req, res) => {
   res.set('X-Keyboard', keyboard ? '1' : '0');
   if (!frame) return res.status(503).end();
   res.set('X-Hash', frame.hash);
+  // Age rather than a timestamp, so the phone's clock needn't match ours (see the age bar in app.js).
+  res.set('X-Frame-Age', String(Math.max(0, Date.now() - frameAt)));
   if (req.query.h === frame.hash) return res.status(204).end();
   res.type('image/jpeg').send(frame.jpeg);
 });
@@ -199,11 +204,14 @@ app.post('/tap', async (req, res) => {
 // content moves by about the swipe distance, so each press is predictable. Near an edge the swipe
 // is shortened to stay on the screen and sent as a quick flick instead, so it still carries through
 // (e.g. swiping an app card up to close it from high on the card). dir is where the content goes:
-// 'down' swipes up.
+// 'down' swipes up. With super (the same key pressed twice quickly) it's a long, quick flick
+// instead, nearly the whole screen, e.g. to throw an app card off the top of the app switcher.
 const SCROLL_FRACTION = 0.3; // of full screen height per press (~60% of one visible half)
 const SWIPE_FRACTION = 0.6; // of screen width per sideways press (enough to change home pages)
 const SCROLL_MS = 500;
 const SWIPE_MS = 300; // sideways: quicker, so a page change (home screen, carousel) snaps over
+const SUPER_FRACTION = 0.9; // of the screen size in the swipe's direction
+const SUPER_MS = 200;
 const FINGER = { up: [0, 1], down: [0, -1], left: [1, 0], right: [-1, 0] }; // finger direction
 
 app.post('/scroll', async (req, res) => {
@@ -216,14 +224,16 @@ app.post('/scroll', async (req, res) => {
   // Without a start point (older pages), start from the middle as before.
   const x1 = clamp(Number.isFinite(Number(b.x)) ? Number(b.x) : w / 2, w);
   const y1 = clamp(Number.isFinite(Number(b.y)) ? Number(b.y) : h / 2, h);
-  const dx = finger[0] * w * SWIPE_FRACTION;
-  const dy = finger[1] * h * SCROLL_FRACTION;
+  const big = !!b.super;
+  const dx = finger[0] * w * (big ? SUPER_FRACTION : SWIPE_FRACTION);
+  const dy = finger[1] * h * (big ? SUPER_FRACTION : SCROLL_FRACTION);
   const x2 = clamp(x1 + dx, w);
   const y2 = clamp(y1 + dy, h);
   const shortened = Math.hypot(x2 - x1, y2 - y1) < 0.9 * Math.hypot(dx, dy);
-  const fling = !!finger[0] || shortened; // sideways swipes always flick (page changes)
+  const fling = big || !!finger[0] || shortened; // sideways swipes always flick (page changes)
+  const ms = big ? SUPER_MS : fling ? SWIPE_MS : SCROLL_MS;
   try {
-    await device.swipe(x1, y1, x2, y2, fling ? SWIPE_MS : SCROLL_MS, fling);
+    await device.swipe(x1, y1, x2, y2, ms, fling);
     recaptureSoon();
     res.status(204).end();
   } catch (err) {

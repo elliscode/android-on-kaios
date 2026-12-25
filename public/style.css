@@ -50,6 +50,19 @@ body {
   color: #fff;
 }
 
+/* Screenshot age bar (app.js updateAgeBar): 1px red line along the top, over everything else.
+   pointer-events: none so taps and the cursor go straight through to the screen. */
+#age {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 1px;
+  background: #f00;
+  z-index: 10;
+  pointer-events: none;
+}
+
 /* Opened by key 9 to take a photo; never shown. */
 #photo {
   display: none;
